@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ampformer-ensemble"
+version = "0.1.0"
+description = "Ensemble MIC predictor for antimicrobial peptides (pcats + ESM2 + Hyformer random forests, combined with APEX)"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = { file = "LICENSE" }
+authors = [{ name = "Pankhil Gawade", email = "gawade.pankhil@helmholtz-munich.de" }]
+keywords = ["antimicrobial peptides", "MIC", "protein language models", "APEX"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: BSD License",
+  "Operating System :: POSIX :: Linux",
+  "Intended Audience :: Science/Research",
+]
+
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.0",
+  "joblib>=1.3",
+  # The shipped probes were pickled with scikit-learn 1.8; a different minor
+  # version unpickles with warnings and is not guaranteed to be numerically
+  # identical, so keep this pinned to the training version.
+  "scikit-learn>=1.8,<1.9",
+  "torch>=2.0",
+  "modlamp>=4.3",
+  # Hyformer support comes from the `hyformer` package below, not a seqme extra.
+  "seqme[esm2]>=0.5",
+  "hyformer @ git+https://github.com/szczurek-lab/hyformer.git@v2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+ampformer-ensemble = "ampformer_ensemble.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Pankhil07/ampformer-ensemble"
+Issues = "https://github.com/Pankhil07/ampformer-ensemble/issues"
+
+[tool.hatch.metadata]
+# The hyformer dependency is a git URL.
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ampformer_ensemble"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

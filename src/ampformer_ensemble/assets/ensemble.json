@@ -1,0 +1,63 @@
+{
+  "task": "regression",
+  "aggregate": {
+    "method": "mean_minus_lambda_std",
+    "lambda": 0.5
+  },
+  "members": [
+    {
+      "name": "pcats_rf",
+      "probe_path": "pcats_rf.joblib",
+      "featurizer": {
+        "kind": "modlamp_pcats_global",
+        "window": 3,
+        "ph": 7.4,
+        "amide": true
+      }
+    },
+    {
+      "name": "esm2_rf",
+      "probe_path": "esm2_rf.joblib",
+      "featurizer": {
+        "kind": "esm2",
+        "checkpoint": "shukla_group_peptide_650M",
+        "batch_size": 64,
+        "verbose": true,
+        "device": "cpu"
+      }
+    },
+    {
+      "name": "hyformer_rf",
+      "probe_path": "hyformer_rf.joblib",
+      "featurizer": {
+        "kind": "hyformer",
+        "checkpoint": "peptides_34M",
+        "batch_size": 64,
+        "verbose": true,
+        "device": "cpu"
+      }
+    }
+  ],
+  "target_columns": [
+    "A. baumannii ATCC 19606",
+    "E. coli ATCC 11775",
+    "E. coli AIC221",
+    "E. coli AIC222 - CRE",
+    "K. pneumoniae ATCC 13883",
+    "P. aeruginosa PAO1",
+    "P. aeruginosa PA14",
+    "S. aureus ATCC 12600",
+    "S. aureus ATCC BAA-1556 - MRSA",
+    "E. faecalis ATCC 700802 - VRE",
+    "E. faecium ATCC 700221 - VRE"
+  ],
+  "target_normalization": {
+    "missing_sentinel": -1.0,
+    "mic_placeholder_um": 256.0
+  },
+  "apex": {
+    "source": "https://gitlab.com/machine-biology-group-public/apex.git",
+    "transform": "raw",
+    "ensemble_scale": "pmic"
+  }
+}

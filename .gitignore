@@ -1,0 +1,19 @@
+# Model weights are fetched, never committed (see `ampformer-ensemble fetch-weights`)
+weights/
+*.joblib
+*.pt
+*.pth
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.uv-cache/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.DS_Store
+logs/
+predictions.csv
