@@ -28,6 +28,8 @@ dependencies = [
   "scikit-learn>=1.8,<1.9",
   "torch>=2.0",
   "modlamp>=4.3",
+  # Google Drive needs the confirm-token dance for files over ~100 MB.
+  "gdown>=5.1",
   # Pinned exactly: seqme 0.5.1 deleted seqme/models/hyformer.py and dropped the
   # `hyformer` extra, so the hyformer_rf member cannot be built against it.
   "seqme[esm2,hyformer]==0.5.0",

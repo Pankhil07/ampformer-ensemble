@@ -11,6 +11,7 @@ from ampformer_ensemble.weights import (
     default_weights_dir,
     fetch_apex,
     fetch_probes,
+    fetch_probes_from_drive,
     status,
 )
 
@@ -42,12 +43,18 @@ def _read_sequences(path: Path) -> list[str]:
 def _cmd_fetch_weights(args: argparse.Namespace) -> int:
     weights_dir = args.weights_dir or default_weights_dir()
     if not args.apex_only:
-        fetch_probes(
-            weights_dir,
-            base_url=args.probes_url,
-            from_local=args.from_local,
-            force=args.force,
-        )
+        if args.drive or not (args.probes_url or args.from_local):
+            # No source named: use the project's shared Drive folder.
+            fetch_probes_from_drive(
+                weights_dir, link=args.drive, force=args.force
+            )
+        else:
+            fetch_probes(
+                weights_dir,
+                base_url=args.probes_url,
+                from_local=args.from_local,
+                force=args.force,
+            )
     if not args.probes_only:
         fetch_apex(weights_dir, force=args.force)
     print(f"\nWeights directory: {weights_dir}")
@@ -122,6 +129,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--probes-url",
         default=None,
         help="Base URL the probe .joblib files are downloaded from.",
+    )
+    fetch.add_argument(
+        "--drive",
+        default=None,
+        help="Shared Google Drive folder (link or id) holding the three probe "
+        ".joblib files. Defaults to the project's folder.",
     )
     fetch.add_argument("--apex-only", action="store_true", help="Only clone APEX.")
     fetch.add_argument(

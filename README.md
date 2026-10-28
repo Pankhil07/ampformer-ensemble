@@ -23,23 +23,81 @@ cd ampformer-ensemble
 uv sync
 ```
 
-## Fetch the weights
+## Get the weights
 
-Weights are not in the repository: the three random forests are 159 MB and
+Weights are not in the repository: the three random forests are 154 MB and
 APEX's checkpoints are 1.7 GB.
 
+**1. Download the probes.** Get the three `.joblib` files from
+[this Drive folder](https://drive.google.com/drive/folders/1SuOhmzFEHmxI3qnMksA57RDKioxRMdRW?usp=sharing) and put them in a `weights/` directory:
+
+```
+weights/
+├── pcats_rf.joblib       101 MB
+├── esm2_rf.joblib         31 MB
+└── hyformer_rf.joblib     29 MB
+```
+
+Or let the package do both steps for you, which pulls the same folder:
+
 ```bash
-# clones APEX from GitLab and downloads the three probes
-uv run ampformer-ensemble fetch-weights --probes-url <url>
+uv run ampformer-ensemble fetch-weights
+```
 
-# or, if you already have the probes on disk
-uv run ampformer-ensemble fetch-weights --from-local /path/to/probes
+**2. Clone APEX** into the same directory:
 
+```bash
+uv run ampformer-ensemble fetch-weights --apex-only
+```
+
+That leaves:
+
+```
+weights/
+├── pcats_rf.joblib
+├── esm2_rf.joblib
+├── hyformer_rf.joblib
+└── apex/                 cloned from GitLab, 1.7 GB
+```
+
+**3. Check it found everything:**
+
+```bash
 uv run ampformer-ensemble status
 ```
 
-They land in `~/.cache/ampformer-ensemble/weights` unless
-`$AMPFORMER_ENSEMBLE_WEIGHTS` says otherwise.
+The package looks for `$AMPFORMER_ENSEMBLE_WEIGHTS` first, then for a
+`weights/` directory beside where you run it, then in
+`~/.cache/ampformer-ensemble/weights`. Set the variable to keep them anywhere
+else — useful on a cluster, where they belong on shared storage rather than in
+a home directory:
+
+```bash
+export AMPFORMER_ENSEMBLE_WEIGHTS=/shared/storage/ampformer-weights
+```
+
+<details>
+<summary>Scripted alternatives to step 1</summary>
+
+```bash
+# copy from a directory that already has them
+uv run ampformer-ensemble fetch-weights --from-local /path/to/probes
+
+# download from any plain HTTP location
+uv run ampformer-ensemble fetch-weights --probes-url <base url>
+
+# download straight from the shared Drive folder
+uv run ampformer-ensemble fetch-weights --drive <folder link>
+```
+
+The Drive option needs the folder shared with "Anyone with the link". Drive
+serves an HTML scan-warning page instead of the file for anything over about
+100 MB, and `pcats_rf.joblib` is 101 MB, so this path goes through `gdown` and
+checks every file for a pickle header before keeping it. Downloading manually
+in a browser avoids that problem altogether, which is why it is the default
+advice above.
+
+</details>
 
 ## Use
 

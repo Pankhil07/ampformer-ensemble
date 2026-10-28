@@ -94,8 +94,9 @@ class EnsembleMIC:
         Parameters
         ----------
         weights_dir:
-            Directory holding the probe ``.joblib`` files and the ``apex`` clone.
-            Defaults to ``$AMPFORMER_ENSEMBLE_WEIGHTS`` or
+            Directory holding the probe ``.joblib`` files and the ``apex``
+            clone. Defaults to ``$AMPFORMER_ENSEMBLE_WEIGHTS``, else
+            ``./weights`` when it exists, else
             ``~/.cache/ampformer-ensemble/weights``.
         device, batch_size:
             Torch device and batch size for the ESM2 and Hyformer featurizers.
