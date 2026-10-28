@@ -28,8 +28,9 @@ dependencies = [
   "scikit-learn>=1.8,<1.9",
   "torch>=2.0",
   "modlamp>=4.3",
-  # Hyformer support comes from the `hyformer` package below, not a seqme extra.
-  "seqme[esm2]>=0.5",
+  # Pinned exactly: seqme 0.5.1 deleted seqme/models/hyformer.py and dropped the
+  # `hyformer` extra, so the hyformer_rf member cannot be built against it.
+  "seqme[esm2,hyformer]==0.5.0",
   "hyformer @ git+https://github.com/szczurek-lab/hyformer.git@v2.0",
 ]
 

@@ -17,9 +17,14 @@ class Featurizer(Protocol):
 
 
 def _require_dep(dep_name: str, exc: Exception) -> None:
+    """Re-raise an import failure, keeping what actually went wrong.
+
+    The dependency is often installed but at a version missing the symbol --
+    seqme dropped Hyformer in 0.5.1 -- so the original message has to survive.
+    """
     raise ImportError(
-        f"Missing optional dependency {dep_name!r}. "
-        "Install it in your environment to use this featurizer."
+        f"Could not import {dep_name!r}: {exc}. Check that {dep_name} is "
+        "installed at the version this package pins; `uv sync` does that."
     ) from exc
 
 
