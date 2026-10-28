@@ -7,8 +7,15 @@ result. Re-predicting those sequences here and diffing against the stored arrays
 checks the featurizers, the probe loading and the APEX wrapper all at once.
 
 Small differences are expected when the original run used a GPU and this one
-does not: float arithmetic differs by backend. Large ones are a real
-disagreement.
+does not: float arithmetic differs by backend.
+
+Max absolute difference is the wrong statistic for the random-forest members.
+A forest is piecewise constant, so a tiny embedding perturbation changes
+nothing at all for almost every prediction, but occasionally pushes one sample
+across one node's split threshold and produces a single discrete jump. The
+telling measure is therefore how *many* predictions moved, not how far the
+worst one moved. A real disagreement -- a wrong featurizer, a mismatched
+checkpoint, misaligned columns -- moves most of them.
 """
 
 from __future__ import annotations
@@ -41,8 +48,22 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--tolerance",
         type=float,
-        default=1e-3,
-        help="Max absolute pMIC difference treated as agreement.",
+        default=1e-2,
+        help="Max absolute pMIC difference treated as agreement. The default "
+        "of 0.01 pMIC is a 2.3%% change in MIC, still far inside the two-fold "
+        "dilution steps MIC is measured in.",
+    )
+    parser.add_argument(
+        "--max-differing-fraction",
+        type=float,
+        default=0.01,
+        help="Fail if more than this fraction of predictions moved at all.",
+    )
+    parser.add_argument(
+        "--save",
+        type=Path,
+        default=None,
+        help="Write the recomputed member predictions here for later analysis.",
     )
     return parser.parse_args()
 
@@ -86,14 +107,25 @@ def main() -> int:
     print(f"  total {time.time() - started:.1f}s\n", flush=True)
 
     failures = []
-    print(f"{'member':16s} {'max abs diff':>14s} {'mean abs diff':>14s}  result")
+    header = (
+        f"{'member':16s} {'max abs diff':>13s} {'mean abs diff':>14s} "
+        f"{'moved':>13s}  result"
+    )
+    print(header)
     for name, key in MEMBER_KEYS.items():
         reference = np.asarray(saved[key], dtype=np.float64)[:n]
         diff = np.abs(members[name] - reference)
-        ok = diff.max() <= args.tolerance
+
+        # "Moved" counts predictions that changed by more than float noise.
+        moved = int((diff > 1e-9).sum())
+        fraction = moved / diff.size
+        ok = (
+            diff.max() <= args.tolerance
+            and fraction <= args.max_differing_fraction
+        )
         print(
-            f"{name:16s} {diff.max():14.3e} {diff.mean():14.3e}  "
-            f"{'ok' if ok else 'DIFFERS'}"
+            f"{name:16s} {diff.max():13.3e} {diff.mean():14.3e} "
+            f"{moved:6d}/{diff.size:<6d}  {'ok' if ok else 'DIFFERS'}"
         )
         if not ok:
             failures.append(name)
@@ -101,10 +133,11 @@ def main() -> int:
     aggregated = predictor._aggregate([members[name] for name in MEMBER_KEYS])
     reference = np.asarray(saved["ensemble_with_apex"], dtype=np.float64)[:n]
     diff = np.abs(aggregated - reference)
+    moved = int((diff > 1e-9).sum())
     ok = diff.max() <= args.tolerance
     print(
-        f"\n{'ensemble':16s} {diff.max():14.3e} {diff.mean():14.3e}  "
-        f"{'ok' if ok else 'DIFFERS'}"
+        f"\n{'ensemble':16s} {diff.max():13.3e} {diff.mean():14.3e} "
+        f"{moved:6d}/{diff.size:<6d}  {'ok' if ok else 'DIFFERS'}"
     )
     if not ok:
         failures.append("ensemble")
@@ -126,10 +159,19 @@ def main() -> int:
         f"{np.bincount(frame['n_active_strains'], minlength=12).tolist()}"
     )
 
+    if args.save:
+        np.savez_compressed(
+            args.save, sequences=np.array(sequences, dtype=object), **members
+        )
+        print(f"\nSaved recomputed member predictions to {args.save}")
+
     if failures:
         print(f"\nFAIL: {', '.join(failures)} differ beyond {args.tolerance:g}")
         return 1
-    print(f"\nPASS: every member agrees within {args.tolerance:g} pMIC")
+    print(
+        f"\nPASS: every member agrees within {args.tolerance:g} pMIC, with at "
+        f"most {args.max_differing_fraction:.1%} of predictions moved at all"
+    )
     return 0
 
 

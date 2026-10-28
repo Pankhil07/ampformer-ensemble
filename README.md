@@ -1,4 +1,4 @@
-# ampformer-ensemble
+# AMPFormer-ensemble
 
 Predicts minimum inhibitory concentration (MIC) of antimicrobial peptides
 against 11 clinically relevant bacterial strains.

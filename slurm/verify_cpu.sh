@@ -45,4 +45,5 @@ uv run --no-sync python scripts/regression_check.py "$NPZ" \
   --device cpu \
   --apex-device cpu \
   --batch-size 64 \
-  --tolerance 1e-3
+  --tolerance 1e-2 \
+  --save logs/recomputed_members.npz
