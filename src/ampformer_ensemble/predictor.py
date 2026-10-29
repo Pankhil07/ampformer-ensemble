@@ -21,7 +21,7 @@ from ampformer_ensemble.targets import (
     STANDARD_AA,
     canonical_target_name,
 )
-from ampformer_ensemble.weights import default_weights_dir
+from ampformer_ensemble.weights import default_weights_dir, ensure_apex, ensure_probes
 
 
 @dataclass(frozen=True)
@@ -89,6 +89,7 @@ class EnsembleMIC:
         chunk_size: int = 5000,
         include_apex: bool = True,
         include_probes: bool = True,
+        auto_fetch: bool = True,
     ) -> None:
         """
         Parameters
@@ -108,6 +109,10 @@ class EnsembleMIC:
         include_apex, include_probes:
             Switch member groups off to reproduce an APEX-only or
             random-forest-only run. The target set and scale stay the same.
+        auto_fetch:
+            Download whatever weights are missing on first use. Set it to
+            False to fail with a message instead, which is what you want on a
+            compute node with no outbound network.
         """
         if not (include_apex or include_probes):
             raise ValueError("At least one of include_apex/include_probes must be set.")
@@ -123,6 +128,7 @@ class EnsembleMIC:
         self.chunk_size = int(chunk_size)
         self.include_apex = include_apex
         self.include_probes = include_probes
+        self.auto_fetch = auto_fetch
 
         self._members: list[_Member] | None = None
         self._apex: Any | None = None
@@ -144,6 +150,11 @@ class EnsembleMIC:
             return self._members
 
         install_legacy_aliases()
+        if self.auto_fetch and any(
+            not spec.probe_path.exists() for spec in self.config.members
+        ):
+            ensure_probes(self.weights_dir)
+
         members: list[_Member] = []
         for spec in self.config.members:
             if not spec.probe_path.exists():
@@ -177,6 +188,9 @@ class EnsembleMIC:
     def _load_apex(self) -> Any:
         if self._apex is None:
             from ampformer_ensemble.apex import ApexPredictor
+
+            if self.auto_fetch:
+                ensure_apex(self.weights_dir)
 
             self._apex = ApexPredictor(
                 apex_dir=self.weights_dir / "apex",

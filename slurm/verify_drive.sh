@@ -32,7 +32,8 @@ uv run --no-sync pytest -q
 echo
 
 echo "== downloading from the shared Drive folder into a scratch dir =="
-uv run --no-sync ampformer-ensemble --weights-dir "$SCRATCH" fetch-weights --probes-only
+uv run --no-sync ampformer-ensemble --weights-dir "$SCRATCH" fetch-weights \
+    --probes-only --drive
 echo
 
 echo "== comparing against the originals on lustre =="

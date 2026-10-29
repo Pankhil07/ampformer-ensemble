@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -76,3 +78,32 @@ def test_member_names_track_the_enabled_groups():
         "apex",
     ]
     assert EnsembleMIC(weights_dir="/x", include_probes=False).member_names == ["apex"]
+
+
+def test_missing_probes_are_fetched_on_first_load(monkeypatch):
+    """A fresh clone should predict without a separate fetch step."""
+    from ampformer_ensemble import predictor as predictor_module
+
+    called = []
+    monkeypatch.setattr(
+        predictor_module, "ensure_probes", lambda base: called.append(base)
+    )
+
+    with pytest.raises(FileNotFoundError):
+        # The stub downloads nothing, so loading still fails -- but only after
+        # the fetch was attempted.
+        EnsembleMIC(weights_dir="/nonexistent")._load_members()
+
+    assert called == [Path("/nonexistent")]
+
+
+def test_auto_fetch_off_never_reaches_the_network(monkeypatch):
+    from ampformer_ensemble import predictor as predictor_module
+
+    def explode(base):  # pragma: no cover - must not run
+        raise AssertionError("fetched weights although auto_fetch was off")
+
+    monkeypatch.setattr(predictor_module, "ensure_probes", explode)
+
+    with pytest.raises(FileNotFoundError, match="Missing probe weights"):
+        EnsembleMIC(weights_dir="/nonexistent", auto_fetch=False)._load_members()

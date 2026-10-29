@@ -28,7 +28,10 @@ dependencies = [
   "scikit-learn>=1.8,<1.9",
   "torch>=2.0",
   "modlamp>=4.3",
-  # Google Drive needs the confirm-token dance for files over ~100 MB.
+  # The probes are downloaded from a Hugging Face model repository.
+  "huggingface-hub>=0.23",
+  # Google Drive needs the confirm-token dance for files over ~100 MB;
+  # kept for the --drive fallback source.
   "gdown>=5.1",
   # Pinned exactly: seqme 0.5.1 deleted seqme/models/hyformer.py and dropped the
   # `hyformer` extra, so the hyformer_rf member cannot be built against it.

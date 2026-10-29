@@ -6,6 +6,9 @@
 The ensemble combines three random-forest probes (pepCATS descriptors, ESM2
 embeddings, Hyformer embeddings) with APEX, aggregating on the pMIC scale as
 ``mean - 0.5 * std`` across members.
+
+The first call downloads whatever weights are missing; pass
+``auto_fetch=False`` to :class:`EnsembleMIC` to turn that off.
 """
 
 from __future__ import annotations
@@ -23,7 +26,12 @@ from ampformer_ensemble.targets import (
     GRAM_POSITIVE_TARGETS,
     TARGETS,
 )
-from ampformer_ensemble.weights import default_weights_dir
+from ampformer_ensemble.weights import (
+    default_probes_hf_repo,
+    default_weights_dir,
+    ensure_apex,
+    ensure_probes,
+)
 
 __version__ = "0.1.0"
 
@@ -34,7 +42,10 @@ __all__ = [
     "GRAM_NEGATIVE_TARGETS",
     "GRAM_POSITIVE_TARGETS",
     "TARGETS",
+    "default_probes_hf_repo",
     "default_weights_dir",
+    "ensure_apex",
+    "ensure_probes",
     "get_predictor",
     "pmic_to_mic_um",
     "predict",

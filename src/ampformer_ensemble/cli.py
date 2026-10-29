@@ -8,10 +8,15 @@ from pathlib import Path
 
 from ampformer_ensemble import __version__
 from ampformer_ensemble.weights import (
+    DEFAULT_PROBES_DRIVE_FOLDER,
+    DEFAULT_PROBES_HF_REPO,
+    DEFAULT_PROBES_HF_REVISION,
+    HF_REPO_ENV_VAR,
     default_weights_dir,
     fetch_apex,
     fetch_probes,
     fetch_probes_from_drive,
+    fetch_probes_from_hf,
     status,
 )
 
@@ -43,16 +48,21 @@ def _read_sequences(path: Path) -> list[str]:
 def _cmd_fetch_weights(args: argparse.Namespace) -> int:
     weights_dir = args.weights_dir or default_weights_dir()
     if not args.apex_only:
-        if args.drive or not (args.probes_url or args.from_local):
-            # No source named: use the project's shared Drive folder.
-            fetch_probes_from_drive(
-                weights_dir, link=args.drive, force=args.force
-            )
-        else:
+        if args.drive:
+            fetch_probes_from_drive(weights_dir, link=args.drive, force=args.force)
+        elif args.probes_url or args.from_local:
             fetch_probes(
                 weights_dir,
                 base_url=args.probes_url,
                 from_local=args.from_local,
+                force=args.force,
+            )
+        else:
+            # No source named: the project's Hugging Face repository.
+            fetch_probes_from_hf(
+                weights_dir,
+                repo_id=args.hf_repo,
+                revision=args.hf_revision,
                 force=args.force,
             )
     if not args.probes_only:
@@ -89,6 +99,7 @@ def _cmd_predict(args: argparse.Namespace) -> int:
         chunk_size=args.chunk_size,
         include_apex=not args.no_apex,
         include_probes=not args.apex_only,
+        auto_fetch=not args.no_auto_fetch,
     )
     print(f"Members: {', '.join(predictor.member_names)}", file=sys.stderr)
     print(f"{len(sequences)} sequences", file=sys.stderr)
@@ -126,15 +137,30 @@ def build_parser() -> argparse.ArgumentParser:
         "downloading them.",
     )
     fetch.add_argument(
+        "--hf-repo",
+        default=None,
+        help=f"Hugging Face repo id holding the probes "
+        f"(default: ${HF_REPO_ENV_VAR} or {DEFAULT_PROBES_HF_REPO}).",
+    )
+    fetch.add_argument(
+        "--hf-revision",
+        default=None,
+        help=f"Tag, branch or commit to pin (default: "
+        f"{DEFAULT_PROBES_HF_REVISION}).",
+    )
+    fetch.add_argument(
         "--probes-url",
         default=None,
-        help="Base URL the probe .joblib files are downloaded from.",
+        help="Base URL to download the probe .joblib files from, instead of "
+        "Hugging Face.",
     )
     fetch.add_argument(
         "--drive",
+        nargs="?",
+        const=DEFAULT_PROBES_DRIVE_FOLDER,
         default=None,
-        help="Shared Google Drive folder (link or id) holding the three probe "
-        ".joblib files. Defaults to the project's folder.",
+        help="Fetch the probes from a shared Google Drive folder (link or id) "
+        "instead of Hugging Face; bare --drive means the project's folder.",
     )
     fetch.add_argument("--apex-only", action="store_true", help="Only clone APEX.")
     fetch.add_argument(
@@ -167,6 +193,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pred.add_argument(
         "--apex-only", action="store_true", help="APEX only, no random forests."
+    )
+    pred.add_argument(
+        "--no-auto-fetch",
+        action="store_true",
+        help="Fail instead of downloading missing weights (for nodes with no "
+        "outbound network).",
     )
     pred.set_defaults(func=_cmd_predict)
 

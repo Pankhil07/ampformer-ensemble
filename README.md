@@ -25,45 +25,29 @@ uv sync
 
 ## Get the weights
 
-Weights are not in the repository: the three random forests are 154 MB and
-APEX's checkpoints are 1.7 GB.
+Nothing needs doing: the first prediction downloads whatever is missing. The
+probes come from the [`Pankhil07/ampformer-ensemble-weights`][hf] model
+repository on Hugging Face (161 MB, pinned to the `v1` tag) and APEX is cloned
+from GitLab (1.7 GB), both into `~/.cache/ampformer-ensemble/weights`.
 
-**1. Download the probes.** Get the three `.joblib` files from
-[this Drive folder](https://drive.google.com/drive/folders/1SuOhmzFEHmxI3qnMksA57RDKioxRMdRW?usp=sharing) and put them in a `weights/` directory:
+[hf]: https://huggingface.co/Pankhil07/ampformer-ensemble-weights
 
-```
-weights/
-├── pcats_rf.joblib       101 MB
-├── esm2_rf.joblib         31 MB
-└── hyformer_rf.joblib     29 MB
-```
-
-Or let the package do both steps for you, which pulls the same folder:
+To fetch them up front instead — on a cluster, where the compute node may have
+no outbound network and the login node does:
 
 ```bash
 uv run ampformer-ensemble fetch-weights
-```
-
-**2. Clone APEX** into the same directory:
-
-```bash
-uv run ampformer-ensemble fetch-weights --apex-only
+uv run ampformer-ensemble status
 ```
 
 That leaves:
 
 ```
 weights/
-├── pcats_rf.joblib
-├── esm2_rf.joblib
-├── hyformer_rf.joblib
+├── pcats_rf.joblib       101 MB
+├── esm2_rf.joblib         31 MB
+├── hyformer_rf.joblib     29 MB
 └── apex/                 cloned from GitLab, 1.7 GB
-```
-
-**3. Check it found everything:**
-
-```bash
-uv run ampformer-ensemble status
 ```
 
 The package looks for `$AMPFORMER_ENSEMBLE_WEIGHTS` first, then for a
@@ -76,8 +60,17 @@ a home directory:
 export AMPFORMER_ENSEMBLE_WEIGHTS=/shared/storage/ampformer-weights
 ```
 
+Turn the automatic download off with `EnsembleMIC(auto_fetch=False)`, or
+`predict --no-auto-fetch` on the command line. A missing file then raises
+instead of reaching for the network. The SLURM scripts set `HF_HUB_OFFLINE=1`,
+which has the same effect for the Hugging Face download.
+
+If the model repository is private, log in once with `hf auth login`, or set
+`$HF_TOKEN` in the environment. Point the package at a different repository
+with `$AMPFORMER_ENSEMBLE_HF_REPO` or `fetch-weights --hf-repo <id>`.
+
 <details>
-<summary>Scripted alternatives to step 1</summary>
+<summary>Other sources for the probes</summary>
 
 ```bash
 # copy from a directory that already has them
@@ -86,18 +79,27 @@ uv run ampformer-ensemble fetch-weights --from-local /path/to/probes
 # download from any plain HTTP location
 uv run ampformer-ensemble fetch-weights --probes-url <base url>
 
-# download straight from the shared Drive folder
-uv run ampformer-ensemble fetch-weights --drive <folder link>
+# the shared Drive folder, which predates the Hugging Face repository
+uv run ampformer-ensemble fetch-weights --drive
 ```
 
 The Drive option needs the folder shared with "Anyone with the link". Drive
 serves an HTML scan-warning page instead of the file for anything over about
-100 MB, and `pcats_rf.joblib` is 101 MB, so this path goes through `gdown` and
-checks every file for a pickle header before keeping it. Downloading manually
-in a browser avoids that problem altogether, which is why it is the default
-advice above.
+100 MB, and `pcats_rf.joblib` is 101 MB, so this path goes through `gdown`.
+Every source checks each file for a pickle header before keeping it, whichever
+way it arrived.
 
 </details>
+
+## Reproducing a score
+
+Downloads are pinned to the `v1` tag of the weights repository, which does not
+move. Pinning the code alongside it fixes the whole prediction:
+
+```bash
+git checkout weights-v1
+uv sync
+```
 
 ## Use
 

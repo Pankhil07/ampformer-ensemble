@@ -1,8 +1,18 @@
-"""The Drive download path, whose failure mode is a file that looks fine."""
+"""Finding and fetching weights; the failure mode is a file that looks fine."""
+
+import sys
+from pathlib import Path
 
 import pytest
 
 from ampformer_ensemble.weights import _drive_folder_id, verify_probe_file
+
+
+def _stub_hf(monkeypatch, download):
+    """Replace huggingface_hub, which fetch_probes_from_hf imports lazily."""
+    module = type(sys)("huggingface_hub")
+    module.hf_hub_download = download
+    monkeypatch.setitem(sys.modules, "huggingface_hub", module)
 
 
 @pytest.mark.parametrize(
@@ -67,3 +77,78 @@ def test_weights_dir_precedence(tmp_path, monkeypatch):
     # The environment variable beats both.
     monkeypatch.setenv(WEIGHTS_ENV_VAR, str(tmp_path / "elsewhere"))
     assert default_weights_dir() == tmp_path / "elsewhere"
+
+
+def test_probes_come_from_hugging_face_by_default(tmp_path, monkeypatch):
+    """No source named means the pinned HF revision, not Drive or a URL."""
+    from ampformer_ensemble import weights
+
+    asked = []
+
+    def fake_download(*, repo_id, filename, revision, local_dir):
+        asked.append((repo_id, filename, revision))
+        (Path(local_dir) / filename).write_bytes(b"\x80\x05 a forest")
+
+    monkeypatch.setattr(weights, "DEFAULT_PROBES_HF_REPO", "acme/probes")
+    monkeypatch.delenv(weights.HF_REPO_ENV_VAR, raising=False)
+    _stub_hf(monkeypatch, fake_download)
+    weights.fetch_probes(tmp_path)
+
+    assert asked == [
+        ("acme/probes", name, weights.DEFAULT_PROBES_HF_REVISION)
+        for name in weights.PROBE_FILES
+    ]
+    assert not weights.missing_probes(tmp_path)
+
+
+def test_the_hf_repo_can_be_overridden_by_environment(monkeypatch):
+    from ampformer_ensemble import weights
+
+    monkeypatch.setenv(weights.HF_REPO_ENV_VAR, "someone-else/probes")
+    assert weights.default_probes_hf_repo() == "someone-else/probes"
+
+    monkeypatch.delenv(weights.HF_REPO_ENV_VAR)
+    assert weights.default_probes_hf_repo() == weights.DEFAULT_PROBES_HF_REPO
+
+
+def test_ensure_probes_downloads_only_what_is_missing(tmp_path, monkeypatch):
+    from ampformer_ensemble import weights
+
+    (tmp_path / "pcats_rf.joblib").write_bytes(b"\x80\x05 already here")
+    downloaded = []
+
+    def fake_download(*, repo_id, filename, revision, local_dir):
+        downloaded.append(filename)
+        (Path(local_dir) / filename).write_bytes(b"\x80\x05 a forest")
+
+    _stub_hf(monkeypatch, fake_download)
+    weights.ensure_probes(tmp_path)
+
+    assert downloaded == ["esm2_rf.joblib", "hyformer_rf.joblib"]
+
+
+def test_ensure_probes_is_a_no_op_once_they_are_all_there(tmp_path, monkeypatch):
+    from ampformer_ensemble import weights
+
+    for name in weights.PROBE_FILES:
+        (tmp_path / name).write_bytes(b"\x80\x05 a forest")
+
+    def explode(**kwargs):  # pragma: no cover - must not run
+        raise AssertionError("downloaded although every probe was present")
+
+    _stub_hf(monkeypatch, explode)
+    assert weights.ensure_probes(tmp_path) == tmp_path
+
+
+def test_a_404_from_probes_url_names_the_files_it_wanted(tmp_path, monkeypatch):
+    from ampformer_ensemble import weights
+
+    def not_found(url, dest):
+        raise weights.urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(weights.urllib.request, "urlretrieve", not_found)
+
+    with pytest.raises(FileNotFoundError, match="pcats_rf.joblib"):
+        weights.fetch_probes(tmp_path, base_url="https://example.invalid/w")
+    # The half-written file is cleaned up rather than left to fail a later run.
+    assert list(tmp_path.iterdir()) == []
