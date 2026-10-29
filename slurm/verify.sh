@@ -2,11 +2,14 @@
 # End-to-end check: load all four members and predict for a handful of peptides.
 # Submit with: sbatch slurm/verify.sh
 #SBATCH -J ampformer_ensemble_verify
+# torch is pinned to a cu118 build, whose newest kernels are Hopper
+# (sm_90). Asking for an untyped GPU can land on a Blackwell b300 node,
+# where every CUDA call dies with "no kernel image is available".
 #SBATCH -p gpu_p
 #SBATCH --qos gpu_normal
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --gpus-per-task=1
+#SBATCH --gres=gpu:h100:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=96G
 #SBATCH -t 02:00:00
