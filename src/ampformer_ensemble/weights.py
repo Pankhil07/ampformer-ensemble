@@ -165,14 +165,29 @@ def fetch_probes_from_hf(
             continue
 
         print(f"Downloading {name} from {repo_id}@{revision}...")
-        # local_dir puts the file at base/name rather than in the HF cache, so
-        # the weights directory stays self-contained and movable.
-        hf_hub_download(
-            repo_id=repo_id,
-            filename=name,
-            revision=revision,
-            local_dir=str(base),
-        )
+        try:
+            # local_dir puts the file at base/name rather than in the HF cache,
+            # so the weights directory stays self-contained and movable.
+            hf_hub_download(
+                repo_id=repo_id,
+                filename=name,
+                revision=revision,
+                local_dir=str(base),
+            )
+        except Exception as exc:
+            # Matched by name rather than by class: importing
+            # huggingface_hub.errors here would defeat the lazy import above.
+            # A private repo reports "not found" to anyone without access, so
+            # the raw message sends people hunting for a typo instead.
+            if type(exc).__name__ not in ("RepositoryNotFoundError", "GatedRepoError"):
+                raise
+            raise PermissionError(
+                f"Cannot read {repo_id}. Either it does not exist, or it is "
+                "private and you have no access -- Hugging Face reports both "
+                "the same way. If it is private, run `hf auth login` or set "
+                "$HF_TOKEN, and ask the repo owner to add you. Point "
+                f"somewhere else with ${HF_REPO_ENV_VAR}."
+            ) from exc
         verify_probe_file(dest)
         print(f"  verified {name}")
 

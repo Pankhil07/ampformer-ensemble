@@ -152,3 +152,31 @@ def test_a_404_from_probes_url_names_the_files_it_wanted(tmp_path, monkeypatch):
         weights.fetch_probes(tmp_path, base_url="https://example.invalid/w")
     # The half-written file is cleaned up rather than left to fail a later run.
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_private_repo_explains_itself(tmp_path, monkeypatch):
+    """Hugging Face says "not found" for a private repo, which misleads."""
+    from ampformer_ensemble import weights
+
+    class RepositoryNotFoundError(Exception):
+        pass
+
+    def refuse(**kwargs):
+        raise RepositoryNotFoundError("401 Client Error. Repository Not Found")
+
+    _stub_hf(monkeypatch, refuse)
+
+    with pytest.raises(PermissionError, match="private and you have no access"):
+        weights.fetch_probes(tmp_path)
+
+
+def test_an_unrelated_hf_failure_is_not_swallowed(tmp_path, monkeypatch):
+    from ampformer_ensemble import weights
+
+    def explode(**kwargs):
+        raise OSError("disk full")
+
+    _stub_hf(monkeypatch, explode)
+
+    with pytest.raises(OSError, match="disk full"):
+        weights.fetch_probes(tmp_path)
