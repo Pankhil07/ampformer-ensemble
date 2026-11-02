@@ -53,37 +53,54 @@ __all__ = [
 ]
 
 _DEFAULT: EnsembleMIC | None = None
+_DEFAULT_KWARGS: dict | None = None
 
 
 def get_predictor(**kwargs) -> EnsembleMIC:
     """Return the process-wide default predictor, building it on first call.
 
-    Any keyword argument rebuilds it with that configuration -- useful for
-    pointing at a GPU (``device="cuda", apex_device="cuda"``) or a different
-    weights directory. Loading the members takes a while, so hold on to the
-    returned object rather than calling this in a loop.
+    Keyword arguments configure it -- ``device="cuda", apex_device="cuda"`` to
+    use a GPU, or a different weights directory. Asking for a configuration
+    that differs from the current one rebuilds the predictor, which reloads
+    every member and takes a while; asking for the same one again returns the
+    predictor already built, so calling this in a loop is cheap.
     """
-    global _DEFAULT
-    if kwargs:
+    global _DEFAULT, _DEFAULT_KWARGS
+    if _DEFAULT is None or (kwargs and kwargs != _DEFAULT_KWARGS):
         _DEFAULT = EnsembleMIC(**kwargs)
-    elif _DEFAULT is None:
-        _DEFAULT = EnsembleMIC()
+        _DEFAULT_KWARGS = kwargs
     return _DEFAULT
 
 
-def predict(sequences: Sequence[str], **kwargs) -> pd.DataFrame:
+def predict(
+    sequences: Sequence[str],
+    *,
+    active_threshold_um: float = ACTIVE_MIC_THRESHOLD_UM,
+    **predictor_kwargs,
+) -> pd.DataFrame:
     """Predict MICs for *sequences* using the default predictor.
 
     Returns one row per sequence: the sequence and its length, the geometric
     mean MIC in uM across all 11 strains, how many of those strains are
     predicted below 32 uM, and the per-strain MIC in uM.
+
+    Keyword arguments other than *active_threshold_um* configure the
+    predictor, so ``predict(seqs, device="cuda", apex_device="cuda")`` runs on
+    a GPU. Doing that rebuilds the process-wide predictor, which means
+    reloading the members, so for repeated calls build an :class:`EnsembleMIC`
+    once and keep it instead.
     """
-    return get_predictor().predict(sequences, **kwargs)
+    return get_predictor(**predictor_kwargs).predict(
+        sequences, active_threshold_um=active_threshold_um
+    )
 
 
-def predict_matrix(sequences: Sequence[str]) -> np.ndarray:
+def predict_matrix(
+    sequences: Sequence[str], **predictor_kwargs
+) -> np.ndarray:
     """Predict MICs as a plain ``(len(sequences), 11)`` array of uM values.
 
-    Columns follow :data:`TARGETS`.
+    Columns follow :data:`TARGETS`. Keyword arguments configure the predictor,
+    as in :func:`predict`.
     """
-    return get_predictor().predict_matrix(sequences)
+    return get_predictor(**predictor_kwargs).predict_matrix(sequences)

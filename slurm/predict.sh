@@ -2,14 +2,17 @@
 # Predict MICs for a FASTA file on a GPU node.
 # Submit with: sbatch slurm/predict.sh peptides.fasta predictions.csv
 #SBATCH -J ampformer_ensemble_predict
-# torch is pinned to a cu118 build, whose newest kernels are Hopper
-# (sm_90). Asking for an untyped GPU can land on a Blackwell b300 node,
-# where every CUDA call dies with "no kernel image is available".
+# Any GPU except Blackwell: torch is pinned to a cu118 build, whose newest
+# kernels are Hopper (sm_90), so the b300 nodes fail every CUDA call with
+# "no kernel image is available". Everything older -- h100, a100, the
+# gpusrv pool -- works, and excluding just the six Blackwell nodes queues
+# far faster than pinning one GPU model.
 #SBATCH -p gpu_p
 #SBATCH --qos gpu_normal
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --gres=gpu:h100:1
+#SBATCH --gres=gpu:1
+#SBATCH --exclude=supergpu[36-41]
 #SBATCH --cpus-per-task=12
 #SBATCH --mem=128G
 #SBATCH -t 24:00:00

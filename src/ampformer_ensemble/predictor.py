@@ -132,6 +132,7 @@ class EnsembleMIC:
 
         self._members: list[_Member] | None = None
         self._apex: Any | None = None
+        self._warned_about_device = False
 
     @property
     def targets(self) -> list[str]:
@@ -145,10 +146,46 @@ class EnsembleMIC:
 
     # ---- loading ---------------------------------------------------------
 
+    def _warn_if_gpu_idle(self) -> None:
+        """Warn once if this will run on CPU although a GPU is present.
+
+        Neither default means "pick the fast thing": the shipped config pins
+        the featurizers to CPU, and ``apex_device=None`` is CPU outright. On a
+        GPU node that is a silent order-of-magnitude slowdown, so say so.
+        """
+        if self._warned_about_device:
+            return
+        self._warned_about_device = True
+
+        on_cpu = []
+        if self.include_probes and self.device is None:
+            on_cpu.append("the featurizers (device=)")
+        if self.include_apex and self.apex_device is None:
+            on_cpu.append("APEX (apex_device=)")
+        if not on_cpu:
+            return
+
+        try:
+            import torch
+
+            if not torch.cuda.is_available():
+                return
+        except Exception:  # pragma: no cover - torch always present in practice
+            return
+
+        warnings.warn(
+            f"CUDA is available but {' and '.join(on_cpu)} will run on CPU. "
+            'Pass device="cuda", apex_device="cuda" for a large speed-up. '
+            "The defaults stay on CPU so results do not silently change with "
+            "the hardware they are produced on.",
+            stacklevel=3,
+        )
+
     def _load_members(self) -> list[_Member]:
         if self._members is not None:
             return self._members
 
+        self._warn_if_gpu_idle()
         install_legacy_aliases()
         if self.auto_fetch and any(
             not spec.probe_path.exists() for spec in self.config.members
@@ -187,6 +224,7 @@ class EnsembleMIC:
 
     def _load_apex(self) -> Any:
         if self._apex is None:
+            self._warn_if_gpu_idle()
             from ampformer_ensemble.apex import ApexPredictor
 
             if self.auto_fetch:

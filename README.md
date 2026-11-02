@@ -129,15 +129,39 @@ from ampformer_ensemble import predict_matrix, TARGETS
 predict_matrix(["GIGKFLHSAKKFGKAFVGEIMNS"])   # -> np.ndarray, shape (1, 11)
 ```
 
-`predict()` and `predict_matrix()` build a predictor on first call and reuse it.
-To run on a GPU, or to switch members off, build one yourself and keep it:
+## Running on a GPU
+
+Both default to CPU, even on a machine with a GPU, so that the same input
+gives the same numbers wherever it runs. You have to ask:
+
+```python
+predict(sequences, device="cuda", apex_device="cuda")
+predict_matrix(sequences, device="cuda", apex_device="cuda")
+```
+
+Any keyword other than `active_threshold_um` configures the predictor. On a
+machine with a GPU you did not ask to use, a warning says so.
+
+`predict()` and `predict_matrix()` keep one process-wide predictor and reuse
+it, rebuilding only when the configuration changes -- so repeating the call
+above costs nothing, but alternating between `device="cuda"` and the default
+reloads every member each time. For anything beyond a one-off, hold a
+predictor yourself:
 
 ```python
 from ampformer_ensemble import EnsembleMIC
 
 predictor = EnsembleMIC(device="cuda", apex_device="cuda", batch_size=256)
 predictor.predict(sequences)
+```
 
+Only the ESM2 and Hyformer featurizers move to the GPU. The pepCATS
+descriptors and all three random forests are CPU work either way, so expect
+the transformer time to disappear rather than the whole run to scale.
+
+Members can also be switched off:
+
+```python
 EnsembleMIC(include_probes=False)   # APEX alone
 EnsembleMIC(include_apex=False)     # the three random forests alone
 ```

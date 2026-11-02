@@ -1,3 +1,4 @@
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -107,3 +108,52 @@ def test_auto_fetch_off_never_reaches_the_network(monkeypatch):
 
     with pytest.raises(FileNotFoundError, match="Missing probe weights"):
         EnsembleMIC(weights_dir="/nonexistent", auto_fetch=False)._load_members()
+
+
+def test_gpu_idle_warning_fires_once_when_cuda_is_available(monkeypatch):
+    """Both defaults are CPU, which is a silent slowdown on a GPU node."""
+    import sys
+    import types
+
+    torch = types.ModuleType("torch")
+    torch.cuda = types.SimpleNamespace(is_available=lambda: True)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+
+    predictor = EnsembleMIC(weights_dir="/nonexistent")
+    with pytest.warns(UserWarning, match="will run on CPU"):
+        predictor._warn_if_gpu_idle()
+
+    # Once per predictor, not once per member load.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        predictor._warn_if_gpu_idle()
+
+
+def test_no_gpu_warning_when_devices_were_chosen(monkeypatch):
+    import sys
+    import types
+
+    torch = types.ModuleType("torch")
+    torch.cuda = types.SimpleNamespace(is_available=lambda: True)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+
+    predictor = EnsembleMIC(
+        weights_dir="/nonexistent", device="cuda", apex_device="cuda"
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        predictor._warn_if_gpu_idle()
+
+
+def test_no_gpu_warning_without_a_gpu(monkeypatch):
+    import sys
+    import types
+
+    torch = types.ModuleType("torch")
+    torch.cuda = types.SimpleNamespace(is_available=lambda: False)
+    monkeypatch.setitem(sys.modules, "torch", torch)
+
+    predictor = EnsembleMIC(weights_dir="/nonexistent")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        predictor._warn_if_gpu_idle()

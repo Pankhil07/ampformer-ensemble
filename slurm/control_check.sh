@@ -3,14 +3,17 @@
 # Submit with: sbatch slurm/control_check.sh
 # Every sequence instead of a sample:  CONTROL_ARGS=--all sbatch slurm/control_check.sh
 #SBATCH -J ampformer_ensemble_control
-# torch is pinned to a cu118 build, whose newest kernels are Hopper
-# (sm_90). Asking for an untyped GPU can land on a Blackwell b300 node,
-# where every CUDA call dies with "no kernel image is available".
+# Any GPU except Blackwell: torch is pinned to a cu118 build, whose newest
+# kernels are Hopper (sm_90), so the b300 nodes fail every CUDA call with
+# "no kernel image is available". Everything older -- h100, a100, the
+# gpusrv pool -- works, and excluding just the six Blackwell nodes queues
+# far faster than pinning one GPU model.
 #SBATCH -p gpu_p
 #SBATCH --qos gpu_normal
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --gres=gpu:h100:1
+#SBATCH --gres=gpu:1
+#SBATCH --exclude=supergpu[36-41]
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=96G
 #SBATCH -t 08:00:00
@@ -50,8 +53,8 @@ print(f"torch {torch.__version__}, device {torch.cuda.get_device_name(0)} ({arch
 print(f"built for: {', '.join(supported)}")
 if arch not in supported:
     sys.exit(
-        f"\nThis torch has no kernels for {arch}. Request a GPU it supports, "
-        "e.g. --gres=gpu:h100:1."
+        f"\nThis torch has no kernels for {arch}. Exclude the nodes with that "
+        "GPU, as the #SBATCH --exclude line above does for Blackwell."
     )
 PYEOF
 echo
